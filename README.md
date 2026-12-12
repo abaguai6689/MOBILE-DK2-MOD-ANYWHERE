@@ -4,8 +4,12 @@
 `/storage/emulated/0/Android/data/com.khg.doorkickers2/files/mods/`，
 从而可以像普通文件一样用文件管理器、电脑、MTP、SAF 自由增删 mod。
 
-不需要 root 改包、不需要 Xposed、不需要修改 APK。
-只放一个 `options.xml` 到外部目录即可。
+**换目录本身不用改包**：放一个 `options.xml` 到外部目录即可，不用 root、不用 Xposed、不用动 APK。
+
+**但游戏内的 mod 管理界面（勾选启用/停用的那个列表）必须改包才有**——
+官方 APK 把入口按钮整段注释掉了，需要用
+[AnthonyDNB/DK2-Mobile-Mod-Support](https://github.com/AnthonyDNB/DK2-Mobile-Mod-Support)
+重打包。见[第四节](#四mod-管理界面需要改包)。
 
 - 适用版本：DoorKickers2 1.14 (Android Google Play)，`gameVersion="114"`
 - 结构依据：`lib/arm64-v8a/libdoorkickers2.so`（未 stripped）静态分析 + 真机实测
@@ -219,7 +223,91 @@ su -c 'rm /storage/emulated/0/Android/data/com.khg.doorkickers2/files/options.xm
 
 ---
 
-## 四、仓库里的 `options.xml`
+## 四、mod 管理界面（需要改包）
+
+前三节解决的是"mod 放哪、游戏能不能读到"。但读到了之后，移动版**没有界面让你勾选启用/停用**。
+
+原因很具体：`assets/data/gui/menus.xml` 里那个 mods 按钮是被注释掉的——
+
+```xml
+<!--
+<Button origin="-160 0" tooltip="@menu_mods">
+    <RenderObject2D texture="data/textures/gui/menu_mods_icon_normal.dds" blendMode="none"/>
+    ...
+    <Action type="TriggerEvent" target="GUI_GAME_MODS_SCREEN_OPENED"/>
+    <Action type="Show" target="Menu_Mods"/>
+</Button>
+-->
+```
+
+但界面本体是有的：`assets/data/gui/mods.xml` 里 `Menu_Mods` 屏幕定义完整
+（列表、启用按钮、返回、返回键处理都在，16 KB）。缺的只是**入口按钮**。
+
+### 用这个项目补上入口
+
+**[AnthonyDNB/DK2-Mobile-Mod-Support](https://github.com/AnthonyDNB/DK2-Mobile-Mod-Support)**
+
+它的做法极简，只往 `data/gui/` 加一个 `moblie_mods_enabler.xml`（1313 字节）：
+
+- 挂在 `GAME_GUI_LOADTIME_ACTIONS` 上，游戏加载 GUI 时把自己 `Show` 出来
+- `OnOpen` 里用 `AddMeToParent target="Send Feedback"` 把自己塞进主菜单的
+  "Send Feedback" 按钮（作者注释：直接挂 `Extra Buttons` 不行，因为那份有多实例）
+- 点击时触发 `GUI_GAME_MODS_SCREEN_OPENED` 并 `Show Menu_Mods`
+
+也就是：**它借用 "Send Feedback" 按钮的位置，在主菜单长出一个 mods 图标**。
+
+### 为什么必须改包
+
+那个 xml 要落在 `assets/data/gui/`，而 `assets/` 在 APK 内部，复制改不了。
+注意是 **APK 内的 `assets/data/gui/`**，不是外部存储的 `files/data/gui/`——
+外部 `files/data/` 只放 `maps_campaign` / `maps_random` / `maps_wip` 存档地图，
+不会覆盖 GUI 定义（已实测：外部目录建 `data/gui/` 不生效）。
+
+### 步骤
+
+1. 取出 `base.apk`
+2. 解包：
+   ```bash
+   apktool d base.apk -o dk2
+   ```
+3. 把 [data.zip](https://github.com/AnthonyDNB/DK2-Mobile-Mod-Support) 里的
+   `data/gui/moblie_mods_enabler.xml` 放到：
+   ```
+   dk2/assets/data/gui/moblie_mods_enabler.xml
+   ```
+4. 回编并签名：
+   ```bash
+   apktool b dk2 -o dk2-unsigned.apk
+   zipalign -p 4 dk2-unsigned.apk dk2-aligned.apk
+   apksigner sign --ks TARGET.keystore --ks-pass pass:TOKEN dk2-aligned.apk
+   ```
+5. 先备份存档，再卸载重装（签名不同，不能覆盖安装）：
+   ```bash
+   su -c 'tar czf /sdcard/dk2-backup.tgz -C /data/data/com.khg.doorkickers2 files'
+   adb uninstall com.khg.doorkickers2
+   adb install dk2-aligned.apk
+   ```
+6. 启动后主菜单 "Send Feedback" 位置会出现 mods 图标，点进去就是 mod 列表。
+
+### 提醒
+
+- **卸载会清空内部 `files/`**（存档、`options.xml`、mods 全没了）。第 5 步的备份必须在卸载前做。
+- 装好还原备份后要修属主，新装的 uid 可能和 `u0_a371` 不同：
+  ```bash
+  su -c 'chown -R $(stat -c %u /data/data/com.khg.doorkickers2) /data/data/com.khg.doorkickers2/files'
+  ```
+- 已经按第三节切到外部目录的话，卸载不影响外部那份，但**同样要按新 uid 改属主**，
+  否则文件读不到，又会是 `XML_ERROR_EMPTY_DOCUMENT`。
+- 游戏更新会换回官方签名包，得重新打一次。项目 README 也写了：
+  KHG 正在做官方 mod 支持，这个 workaround 将来会过时。
+- 那个项目 README 里的路径有两处笔误：写的是 `Android/data/com.khg.doorkicker2/mods`，
+  包名少了 `s`，也少了 `files/`。实际是
+  `Android/data/com.khg.doorkickers2/files/mods/`（本文实测）。
+- 只做数据驱动的 mod（翻译、XML 数值、攻击类型）直接能用；带自定义单位、装备、
+  GUI 的 mod 需要先把 DDS 纹理转成 ASTC，并把 GUI XML 按移动版布局改写，
+  具体见该项目 README 的 "For Mod Developers"。
+
+## 五、仓库里的 `options.xml`
 
 这是一个**最小可用模板**，只保留 `path0`（内置简中语言包）：
 
@@ -243,7 +331,7 @@ su -c 'rm /storage/emulated/0/Android/data/com.khg.doorkickers2/files/options.xm
 
 ---
 
-## 五、实测记录
+## 六、实测记录
 
 同一台设备，DoorKickers2 1.14，两次冷启动对比。
 
@@ -277,7 +365,7 @@ Loading /storage/emulated/0/Android/data/com.khg.doorkickers2/files/mods/XP Farm
 
 ---
 
-## 六、常见问题
+## 七、常见问题
 
 **Q: 报 `XML_ERROR_EMPTY_DOCUMENT Line number=0`？**
 
@@ -297,6 +385,8 @@ chmod -R a+rX <files>/mods
 A: 写入 `Android/data/<包名>/` 需要。Android 11+ 对第三方应用屏蔽了这块 SAF，
 但**游戏进程自己的命名空间完全正常**，所以只要文件能放进去，游戏那边没问题。
 
+改包（第四节）不需要 root，只需要一台 PC 装好 apktool 和 Android SDK build-tools。
+
 **Q: 能只改 mods 目录、存档留内部吗？**
 
 A: 不能靠这个开关。`getcwd()` 是唯一的，切换会把存档、配置、日志一起带走。
@@ -312,7 +402,7 @@ A: 这是引擎级行为（DoorKickers2 用的是自家引擎 + 这套 `OS_*` �
 
 ---
 
-## 七、许可
+## 八、许可
 
 MIT。`options.xml` 是游戏自己生成的配置文件，不含游戏资源。
 `libdoorkickers2.so` 的分析结论（地址、符号）属于互操作性研究，仓库不含任何游戏二进制。
