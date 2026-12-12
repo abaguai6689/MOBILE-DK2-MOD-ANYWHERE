@@ -1,0 +1,4 @@
+*.so
+*.apk
+log.txt
+log_*.txt

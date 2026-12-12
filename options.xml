@@ -1,0 +1,14 @@
+<Options game="DoorKickers2" gameVersion="114" fileVersion="2">
+    <!--RECOMMENDED resolutions (16:9 format): 2560x1440, 2048x1152, 1920x1080, 1600x900, 1366x768, 1280x720-->
+    <!--More or less recommended resolutions (16:10 format): 2560x1600, 1920x1200, 1680x1050, 1440x900, 1280x800-->
+    <!--Note: The game will work in ANY resolution you set, but it won't look as intended.-->
+    <!--mode=0 is windowed, mode=1 is fullscreen windowed, mode=2 is fulscreen-->
+    <Video width="2400" height="1080" mode="1" maxFPS="60" vsync="1" gore="1" skipLogo="false" keepDeadBodies="false" antialiasing="0" ssao="0" textureQuality="1" shadowsQuality="1" vfxQuality="1" renderScale="1"/>
+    <Sound masterVolume="1" musicVolume="0.45" gameVolume="1" dynamicReverb="true" muteInBackground="true"/>
+    <Editor limitedSelection="false" showTargetLines="true" showAltSpawnLines="true" selectionFilters="4294967295" selectionMode="0" font="@ed_large"/>
+    <Game coloredPlans="0" lastPlayedBundleIndex="0" lastPlayedMissionHashAndLossCounter="0" lastUsedSquadId="0" lockCursorInBorderless="true" showTroopProfileUI="true" hudFlipped="false" tapForActionMenu="true" scrollSpeed="0.35" hudSize="0.5" cloudSync="true"/>
+    <Mods compat="35" path0="mods/localization_chinese_simplified"/>
+    <DevMode value="false"/>
+    <Bootseq value="2"/>
+    <!--<DisableCameraPan/>-->
+</Options>
